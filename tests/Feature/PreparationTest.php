@@ -9,8 +9,10 @@ use App\Models\Matiere;
 use App\Models\Paiement;
 use App\Models\Sujet;
 use App\Models\User;
+use App\Services\MediaStorage;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class PreparationTest extends TestCase
@@ -179,42 +181,54 @@ class PreparationTest extends TestCase
         $this->assertAccess($candidat, $separate, true, 'paid_sujet');
     }
 
-    public function test_cleanup_simulates_then_keeps_one_centre_and_every_account(): void
+    public function test_cleanup_removes_other_centres_but_nothing_of_the_kept_one(): void
     {
+        Storage::fake(MediaStorage::PRIVATE_DISK);
+        Storage::disk(MediaStorage::PRIVATE_DISK)->put('sujets/essai.pdf', 'x');
+        Storage::disk(MediaStorage::PRIVATE_DISK)->put('sujets/garde.pdf', 'x');
+
         $other = Company::factory()->create();
         $otherManager = User::factory()->managerOf($other)->create();
         $otherConcours = Concours::factory()->create(['company_id' => $other->id]);
-        Matiere::factory()->create(['company_id' => $other->id, 'concours_id' => $otherConcours->id]);
-        $sujet = $this->sujet();
-        Paiement::factory()->validatedFor(PaymentTargetType::Concours, $this->concours->id, $this->company->id)->create();
+        $otherMatiere = Matiere::factory()->create(['company_id' => $other->id, 'concours_id' => $otherConcours->id]);
+        $otherSujet = Sujet::factory()->create(['matiere_id' => $otherMatiere->id, 'file_path' => 'sujets/essai.pdf']);
+        $otherPaiement = Paiement::factory()->validatedFor(PaymentTargetType::Concours, $otherConcours->id, $other->id)->create();
+        $sujet = $this->sujet(['file_path' => 'sujets/garde.pdf']);
+        $this->activate();
+        $paiement = $this->pay($this->candidat(), 'concours', $this->concours->id);
         $users = User::count();
+        $command = ['company' => $this->company->id, '--avec-sujets' => true];
 
-        $this->artisan('centre:garder', ['company' => $this->company->id])->assertSuccessful();
-        $this->assertDatabaseCount('companies', 2);
-        $this->assertDatabaseCount('paiements', 1);
+        $this->artisan('centre:garder', $command)->assertSuccessful();
+        $this->assertModelExists($otherSujet);
 
-        $this->artisan('centre:garder', ['company' => $this->company->id, '--confirm' => true])->assertSuccessful();
+        $this->artisan('centre:garder', [...$command, '--confirm' => true])->assertSuccessful();
         $this->assertDatabaseCount('companies', 1);
-        $this->assertDatabaseCount('paiements', 0);
+        $this->assertModelMissing($otherSujet);
+        $this->assertModelMissing($otherPaiement);
+        Storage::disk(MediaStorage::PRIVATE_DISK)->assertMissing('sujets/essai.pdf');
+
         $this->assertModelExists($sujet);
+        $this->assertModelExists($paiement);
         $this->assertModelExists($otherManager);
         $this->assertSame($users, User::count());
+        $this->assertSame($this->concours->id, $this->company->refresh()->preparation_concours_id);
+        Storage::disk(MediaStorage::PRIVATE_DISK)->assertExists('sujets/garde.pdf');
     }
 
     public function test_cleanup_is_refused_when_it_could_lose_real_data(): void
     {
         $other = Company::factory()->create();
-        $matiere = Matiere::factory()->create(['company_id' => $other->id]);
-        $sujet = Sujet::factory()->create(['matiere_id' => $matiere->id]);
-        $command = ['company' => $this->company->id, '--confirm' => true];
+        Concours::factory()->create(['company_id' => $other->id]);
+        $sujet = $this->sujet();
 
-        $this->artisan('centre:garder', $command)->assertFailed();
+        $this->artisan('centre:garder', ['company' => $other->id, '--confirm' => true])->assertFailed();
         $this->assertModelExists($sujet);
 
-        $sujet->delete();
         $this->activate();
-        $this->artisan('centre:garder', $command)->assertFailed();
-        $this->assertModelExists($other);
+        $this->artisan('centre:garder', ['company' => $other->id, '--confirm' => true, '--avec-sujets' => true])->assertFailed();
+        $this->assertModelExists($sujet);
+        $this->assertModelExists($this->company);
     }
 
     public function test_separate_sujet_is_bought_alone_without_expiry(): void

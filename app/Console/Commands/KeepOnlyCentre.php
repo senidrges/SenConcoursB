@@ -13,17 +13,18 @@ use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Nettoyage avant ouverture : garde un seul centre et efface les paiements
- * d'essai. À lancer avant `preparation:setup` ; refusé ensuite, pour ne jamais
- * effacer de vrais paiements. Les comptes utilisateurs sont tous conservés.
+ * Garde un seul centre et supprime les autres avec leur contenu et leurs
+ * paiements. Les données du centre gardé et tous les comptes utilisateurs sont
+ * conservés.
  */
 class KeepOnlyCentre extends Command
 {
     protected $signature = 'centre:garder
         {company : Identifiant du centre à garder}
+        {--avec-sujets : Autoriser la suppression des sujets des autres centres}
         {--confirm : Supprimer réellement (sans cette option : simulation)}';
 
-    protected $description = 'Supprime les autres centres et tous les paiements d’essai';
+    protected $description = 'Supprime les autres centres, leur contenu et leurs paiements';
 
     public function handle(MediaStorage $storage): int
     {
@@ -63,15 +64,19 @@ class KeepOnlyCentre extends Command
         }
 
         if (! $this->option('confirm')) {
-            $this->info('Simulation : rien n’a été supprimé. Tous les paiements seraient effacés. Ajoutez --confirm pour exécuter.');
+            $this->info('Simulation : rien n’a été supprimé. Ajoutez --confirm pour exécuter.');
 
             return self::SUCCESS;
         }
 
-        DB::transaction(function () use ($others): void {
-            // Requête directe : le modèle interdit de supprimer un paiement validé.
-            DB::table('paiements')->delete();
+        $otherIds = $others->modelKeys();
+        $privateFiles = Sujet::query()->whereIn('company_id', $otherIds)->pluck('file_path');
+        $publicFiles = $others->pluck('logo_path')
+            ->concat(Matiere::query()->whereIn('company_id', $otherIds)->pluck('icon_path'))
+            ->concat(Announcement::query()->whereIn('company_id', $otherIds)->pluck('image_path'));
 
+        // Sujets, annonces, inscriptions et paiements suivent leur centre (cascade).
+        DB::transaction(function () use ($others): void {
             foreach ($others as $company) {
                 Matiere::query()->where('company_id', $company->id)->delete();
                 Concours::query()->where('company_id', $company->id)->delete();
@@ -79,7 +84,8 @@ class KeepOnlyCentre extends Command
             }
         });
 
-        $others->each(fn (Company $company) => $storage->deletePublic($company->logo_path));
+        $privateFiles->filter()->each(fn (string $path) => $storage->deletePrivate($path));
+        $publicFiles->filter()->each(fn (string $path) => $storage->deletePublic($path));
         $this->info('Nettoyage terminé.');
 
         return self::SUCCESS;
@@ -91,8 +97,8 @@ class KeepOnlyCentre extends Command
     private function refusal(Company $kept, array $otherIds): ?string
     {
         return match (true) {
-            Company::query()->whereNotNull('preparation_concours_id')->exists() => 'Refusé : la préparation est déjà active, les paiements peuvent être réels.',
-            Sujet::query()->whereIn('company_id', $otherIds)->exists() => 'Refusé : un centre à supprimer contient des sujets.',
+            Company::query()->whereKey($otherIds)->whereNotNull('preparation_concours_id')->exists() => 'Refusé : la préparation est active dans un centre à supprimer.',
+            ! $this->option('avec-sujets') && Sujet::query()->whereIn('company_id', $otherIds)->exists() => 'Refusé : un centre à supprimer contient des sujets. Ajoutez --avec-sujets pour les supprimer aussi.',
             Concours::query()->where('company_id', $kept->id)->doesntExist() => 'Refusé : le centre à garder n’a aucun concours.',
             default => null,
         };
