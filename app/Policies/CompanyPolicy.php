@@ -2,6 +2,7 @@
 
 namespace App\Policies;
 
+use App\Enums\CompanyValidationStatus;
 use App\Models\Company;
 use App\Models\User;
 
@@ -9,7 +10,14 @@ class CompanyPolicy
 {
     public function view(User $user, Company $company): bool
     {
-        return $company->is_active || $user->isStaffOf($company->id);
+        if ($user->isStaffOf($company->id)) {
+            return true;
+        }
+
+        return $company->is_active && (
+            $company->validation_status === CompanyValidationStatus::Validated
+            || $user->canViewCompanyContent($company->id)
+        );
     }
 
     public function create(User $user): bool

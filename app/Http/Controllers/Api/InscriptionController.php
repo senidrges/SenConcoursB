@@ -31,7 +31,7 @@ class InscriptionController extends Controller
     {
         $data = $request->validate(['company_id' => ['required', 'uuid']]);
 
-        $company = Company::query()->where('is_active', true)->findOrFail($data['company_id']);
+        $company = Company::query()->openToCandidates()->findOrFail($data['company_id']);
 
         $inscription = CandidateInscription::firstOrNew([
             'user_id' => $request->user()->id,

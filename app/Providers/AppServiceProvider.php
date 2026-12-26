@@ -47,6 +47,8 @@ class AppServiceProvider extends ServiceProvider
             Str::lower($request->string('email')).'|'.$request->ip()
         ));
 
+        RateLimiter::for('sensitive', fn (Request $request): Limit => Limit::perMinute(5)->by($request->ip()));
+
         RateLimiter::for('ocr', fn (Request $request): Limit => Limit::perMinute(10)->by($request->user()?->id ?: $request->ip()));
     }
 }

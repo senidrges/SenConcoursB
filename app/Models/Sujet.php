@@ -14,7 +14,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 #[UsePolicy(CompanyContentPolicy::class)]
 #[Fillable([
-    'company_id', 'matiere_id', 'title', 'description', 'type', 'content', 'questions_reponses',
+    'company_id', 'matiere_id', 'title', 'description', 'type', 'content', 'questions_reponses', 'qcm_questions',
     'file_path', 'file_type', 'file_name', 'montant', 'is_active', 'created_by',
 ])]
 class Sujet extends Model
@@ -30,6 +30,7 @@ class Sujet extends Model
         return [
             'type' => SujetType::class,
             'questions_reponses' => 'array',
+            'qcm_questions' => 'array',
             'montant' => 'integer',
             'is_active' => 'boolean',
         ];

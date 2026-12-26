@@ -200,6 +200,11 @@ class ImportFromSupabase extends Command
             $source = $this->prepareUser($source);
         }
 
+        // text[] Postgres (« {manual_momo,sebpay} ») vers JSON.
+        if (is_string($providers = $source['enabled_payment_providers'] ?? null) && str_starts_with($providers, '{')) {
+            $source['enabled_payment_providers'] = json_encode(array_values(array_filter(explode(',', trim($providers, '{}')))));
+        }
+
         $record = [];
 
         foreach ($targetColumns as $name => $column) {

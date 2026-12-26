@@ -12,4 +12,7 @@ enum NotificationType: string
     case PaymentValidated = 'payment_validated';
     case PaymentRejected = 'payment_rejected';
     case PaymentExpired = 'payment_expired';
+    case CompanyPendingValidation = 'company_pending_validation';
+    case CompanyValidated = 'company_validated';
+    case CompanyRejected = 'company_rejected';
 }

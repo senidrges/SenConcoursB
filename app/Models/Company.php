@@ -2,8 +2,10 @@
 
 namespace App\Models;
 
+use App\Enums\CompanyValidationStatus;
 use Database\Factories\CompanyFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -11,7 +13,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable([
     'name', 'email', 'logo_path', 'responsible_name', 'responsible_phone',
-    'policy_accepted', 'is_active',
+    'policy_accepted', 'is_active', 'phone', 'latitude', 'longitude', 'join_code',
+    'validation_status', 'created_via', 'validated_at', 'validated_by', 'enabled_payment_providers',
 ])]
 class Company extends Model
 {
@@ -26,7 +29,43 @@ class Company extends Model
         return [
             'policy_accepted' => 'boolean',
             'is_active' => 'boolean',
+            'latitude' => 'float',
+            'longitude' => 'float',
+            'validation_status' => CompanyValidationStatus::class,
+            'validated_at' => 'datetime',
+            'enabled_payment_providers' => 'array',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        static::creating(function (Company $company): void {
+            $company->join_code ??= self::generateJoinCode();
+        });
+    }
+
+    /**
+     * Centres visibles des candidats.
+     *
+     * @param  Builder<Company>  $query
+     */
+    public function scopeOpenToCandidates(Builder $query): void
+    {
+        $query->where('is_active', true)->where('validation_status', CompanyValidationStatus::Validated);
+    }
+
+    /**
+     * Code de rattachement unique, sans caractères ambigus (0/O, 1/I/L).
+     */
+    private static function generateJoinCode(): string
+    {
+        $alphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+
+        do {
+            $code = implode('', array_map(fn (): string => $alphabet[random_int(0, strlen($alphabet) - 1)], range(1, 6)));
+        } while (self::query()->where('join_code', $code)->exists());
+
+        return $code;
     }
 
     /**

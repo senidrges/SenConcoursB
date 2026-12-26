@@ -2,6 +2,8 @@
 
 namespace App\Http\Resources;
 
+use App\Enums\CompanyValidationStatus;
+use App\Enums\PaymentProvider;
 use App\Models\Company;
 use App\Services\MediaStorage;
 use Illuminate\Http\Request;
@@ -26,6 +28,15 @@ class CompanyResource extends JsonResource
             'responsible_phone' => $this->responsible_phone,
             'policy_accepted' => $this->policy_accepted,
             'is_active' => $this->is_active,
+            'phone' => $this->phone,
+            'latitude' => $this->latitude,
+            'longitude' => $this->longitude,
+            'join_code' => $this->when($request->user()?->isStaffOf($this->id) ?? false, $this->join_code),
+            'validation_status' => $this->validation_status ?? CompanyValidationStatus::Validated,
+            'created_via' => $this->created_via ?? 'admin',
+            'validated_at' => $this->validated_at,
+            'validated_by' => $this->validated_by,
+            'enabled_payment_providers' => $this->enabled_payment_providers ?? [PaymentProvider::ManualMomo],
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
         ];

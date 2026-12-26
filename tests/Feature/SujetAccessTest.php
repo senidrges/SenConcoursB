@@ -150,21 +150,25 @@ class SujetAccessTest extends TestCase
         $this->get("/api/v1/sujets/{$sujet->id}/file")->assertForbidden();
     }
 
-    public function test_offline_payload_contains_paid_content(): void
+    public function test_offline_payload_lists_the_catalogue_but_only_paid_content(): void
     {
         $concours = $this->concours(PricingMode::ParConcours, 5000);
         $sujet = $this->sujetIn($concours);
-        $this->sujetIn($this->concours(PricingMode::ParConcours, 5000));
+        $unpaid = $this->sujetIn($this->concours(PricingMode::ParConcours, 5000));
 
         Paiement::factory()
             ->validatedFor(PaymentTargetType::Concours, $concours->id, $this->company->id)
             ->create(['user_id' => $this->candidat->id]);
 
-        $this->actingAs($this->candidat)->getJson('/api/v1/me/acquisitions/offline')
+        $sujets = collect($this->actingAs($this->candidat)->getJson('/api/v1/me/acquisitions/offline')
             ->assertOk()
-            ->assertJsonCount(1, 'concours')
-            ->assertJsonCount(1, 'sujets')
-            ->assertJsonPath('sujets.0.id', $sujet->id)
-            ->assertJsonPath('sujets.0.content', 'Contenu secret');
+            ->assertJsonCount(2, 'concours')
+            ->assertJsonCount(2, 'sujets')
+            ->json('sujets'))->keyBy('id');
+
+        $this->assertSame('Contenu secret', $sujets[$sujet->id]['content']);
+        $this->assertTrue($sujets[$sujet->id]['access']['has_access']);
+        $this->assertNull($sujets[$unpaid->id]['content']);
+        $this->assertFalse($sujets[$unpaid->id]['access']['has_access']);
     }
 }

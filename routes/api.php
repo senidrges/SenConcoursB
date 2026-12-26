@@ -16,6 +16,7 @@ use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\OcrController;
 use App\Http\Controllers\Api\PaiementController;
 use App\Http\Controllers\Api\PushTokenController;
+use App\Http\Controllers\Api\SecuritySettingController;
 use App\Http\Controllers\Api\StatsController;
 use App\Http\Controllers\Api\SujetController;
 use App\Http\Controllers\Api\TypeConcoursController;
@@ -30,6 +31,15 @@ Route::prefix('v1')->group(function (): void {
         Route::post('reset-password', [AuthController::class, 'resetPassword']);
     });
 
+    Route::get('security/gestures', [SecuritySettingController::class, 'show']);
+
+    // Routes publiques sensibles : limite par adresse IP seule.
+    Route::middleware('throttle:sensitive')->group(function (): void {
+        Route::post('security/gestures/verify', [SecuritySettingController::class, 'verify']);
+        Route::post('auth/register-super-admin', [SecuritySettingController::class, 'registerSuperAdmin']);
+        Route::post('companies/self-service', [CompanyController::class, 'selfStore']);
+    });
+
     Route::get('sujets/{sujet}/file', [SujetController::class, 'file'])
         ->middleware('signed')
         ->name('sujets.file');
@@ -42,7 +52,11 @@ Route::prefix('v1')->group(function (): void {
             Route::post('logout', [AuthController::class, 'logout']);
         });
 
+        Route::patch('security/settings', [SecuritySettingController::class, 'update']);
+
         Route::post('companies/toggle-active', [CompanyController::class, 'toggleActive']);
+        Route::post('companies/{company}/validate', [CompanyController::class, 'validateCompany']);
+        Route::post('companies/{company}/reject', [CompanyController::class, 'rejectCompany']);
         Route::apiResource('companies', CompanyController::class);
 
         Route::post('users/toggle-active', [UserController::class, 'toggleActive']);

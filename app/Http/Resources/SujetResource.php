@@ -28,6 +28,7 @@ class SujetResource extends JsonResource
             'type' => $this->type,
             'content' => null,
             'questions_reponses' => null,
+            'qcm_questions' => null,
             'file_url' => null,
             'file_type' => $this->file_type,
             'file_name' => $this->file_name,

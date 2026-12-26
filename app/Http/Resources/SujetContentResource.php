@@ -22,6 +22,7 @@ class SujetContentResource extends SujetResource
             ...parent::toArray($request),
             'content' => $this->content,
             'questions_reponses' => $this->questions_reponses,
+            'qcm_questions' => $this->qcm_questions,
             'file_url' => app(MediaStorage::class)->sujetFileUrl($this->resource),
         ];
     }
