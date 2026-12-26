@@ -15,6 +15,7 @@ use App\Http\Controllers\Api\NiveauController;
 use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\OcrController;
 use App\Http\Controllers\Api\PaiementController;
+use App\Http\Controllers\Api\PreparationController;
 use App\Http\Controllers\Api\PushTokenController;
 use App\Http\Controllers\Api\SecuritySettingController;
 use App\Http\Controllers\Api\StatsController;
@@ -78,6 +79,10 @@ Route::prefix('v1')->group(function (): void {
             Route::post("{$uri}/toggle-active", [$controller, 'toggleActive']);
             Route::apiResource($uri, $controller)->parameters([$uri => 'id']);
         }
+
+        Route::get('preparation', [PreparationController::class, 'show']);
+        Route::patch('preparation', [PreparationController::class, 'update']);
+        Route::get('preparation/candidats', [PreparationController::class, 'candidates']);
 
         Route::get('sujets/{sujet}/access', [SujetController::class, 'access']);
         Route::get('concours/{concours}/matieres', [AcquisitionController::class, 'matieresOfConcours']);

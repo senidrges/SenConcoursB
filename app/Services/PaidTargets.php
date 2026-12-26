@@ -8,7 +8,7 @@ use App\Models\User;
 use Illuminate\Support\Collection;
 
 /**
- * Cibles payées (paiements validés) d'un candidat, regroupées par type.
+ * Cibles payées (paiements validés et non expirés) d'un candidat, regroupées par type.
  */
 final readonly class PaidTargets
 {
@@ -26,7 +26,7 @@ final readonly class PaidTargets
     public static function forUser(User $user, ?string $companyId = null): self
     {
         $paiements = Paiement::query()
-            ->validated()
+            ->grantingAccess()
             ->where('user_id', $user->id)
             ->when($companyId, fn ($query) => $query->where('company_id', $companyId))
             ->get(['target_type', 'target_id']);

@@ -9,12 +9,14 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable([
     'name', 'email', 'logo_path', 'responsible_name', 'responsible_phone',
     'policy_accepted', 'is_active', 'phone', 'latitude', 'longitude', 'join_code',
     'validation_status', 'created_via', 'validated_at', 'validated_by', 'enabled_payment_providers',
+    'preparation_concours_id',
 ])]
 class Company extends Model
 {
@@ -66,6 +68,16 @@ class Company extends Model
         } while (self::query()->where('join_code', $code)->exists());
 
         return $code;
+    }
+
+    /**
+     * Concours unique de la préparation annuelle, null tant qu'elle n'est pas activée.
+     *
+     * @return BelongsTo<Concours, $this>
+     */
+    public function preparationConcours(): BelongsTo
+    {
+        return $this->belongsTo(Concours::class, 'preparation_concours_id');
     }
 
     /**

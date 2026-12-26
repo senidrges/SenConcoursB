@@ -30,6 +30,7 @@ class UserResource extends JsonResource
             'pin_hash' => $this->when($isSelf, $this->pin_hash),
             'biometric_enabled' => $this->biometric_enabled,
             'is_active' => $this->is_active,
+            'free_access' => $this->free_access ?? false,
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
             'company' => CompanySummaryResource::make($this->whenLoaded('company')),

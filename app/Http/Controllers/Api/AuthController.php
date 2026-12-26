@@ -6,6 +6,7 @@ use App\Enums\UserRole;
 use App\Exceptions\BusinessRuleException;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\UserResource;
+use App\Models\Company;
 use App\Models\User;
 use App\Services\MediaStorage;
 use Illuminate\Auth\Events\PasswordReset;
@@ -45,6 +46,8 @@ class AuthController extends Controller
                 ? $this->storage->storePublic($request->file('avatar'), 'user-avatars')
                 : null,
         ]);
+
+        $this->joinOnlyCentre($user);
 
         return $this->tokenResponse($user, $data['device_name'] ?? 'mobile', 201);
     }
@@ -165,6 +168,18 @@ class AuthController extends Controller
         $query = http_build_query(['token' => $token, 'email' => $request->query('email')]);
 
         return redirect()->away(config('concours.app_scheme').'://reset-password?'.$query);
+    }
+
+    /**
+     * Inscrit le candidat au centre dont la préparation est activée, s'il est unique.
+     */
+    private function joinOnlyCentre(User $user): void
+    {
+        $centres = Company::query()->openToCandidates()->whereNotNull('preparation_concours_id')->limit(2)->pluck('id');
+
+        if ($user->role === UserRole::Candidat && $centres->count() === 1) {
+            $user->inscriptions()->create(['company_id' => $centres->first(), 'is_active' => true]);
+        }
     }
 
     private function tokenResponse(User $user, string $deviceName, int $status = 200): JsonResponse

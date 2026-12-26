@@ -20,6 +20,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 #[Fillable([
     'company_id', 'type_concours_id', 'ministere_id', 'niveau_id', 'name', 'description',
     'pricing_mode', 'montant', 'inscriptions_ouvertes', 'is_active', 'display_order', 'created_by',
+    'session_ends_on',
 ])]
 class Concours extends Model
 {
@@ -37,7 +38,16 @@ class Concours extends Model
             'inscriptions_ouvertes' => 'boolean',
             'is_active' => 'boolean',
             'display_order' => 'integer',
+            'session_ends_on' => 'date:Y-m-d',
         ];
+    }
+
+    /**
+     * Le dernier jour de la session est inclus.
+     */
+    public function isSessionClosed(): bool
+    {
+        return $this->session_ends_on !== null && $this->session_ends_on->endOfDay()->isPast();
     }
 
     /**

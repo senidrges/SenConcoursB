@@ -13,7 +13,12 @@ use Illuminate\Support\Facades\DB;
 /**
  * Détermine si un utilisateur peut consulter le contenu d'un sujet.
  *
- * Règles :
+ * Centre dont la préparation annuelle est activée :
+ *  - compte à accès offert                       → libre
+ *  - sujet de la préparation                     → paiement en cours de validité
+ *  - sujet vendu à part                          → paiement du sujet
+ *
+ * Autres centres (anciennes règles) :
  *  - matière sans concours, ou concours gratuit                → libre
  *  - par_sujet : sujet à 0 hors formation                      → libre
  *  - par_sujet : paiement validé du sujet                      → payé
@@ -23,7 +28,7 @@ use Illuminate\Support\Facades\DB;
  *
  * @phpstan-type AccessResult array{
  *     has_access: bool,
- *     reason: 'free'|'staff'|'paid_sujet'|'paid_concours'|'paid_formation'|'paid_matiere_legacy'|'locked',
+ *     reason: 'free'|'free_account'|'staff'|'paid_sujet'|'paid_concours'|'paid_formation'|'paid_matiere_legacy'|'locked',
  *     pricing_mode: ?string,
  *     montant_required: int,
  * }
@@ -35,7 +40,7 @@ class SujetAccess
      */
     public function evaluate(Sujet $sujet, User $user, ?PaidTargets $paid = null): array
     {
-        $sujet->loadMissing('matiere.concours');
+        $sujet->loadMissing(['matiere.concours', 'company.preparationConcours']);
 
         return $this->decide(
             $sujet,
@@ -57,7 +62,7 @@ class SujetAccess
      */
     public function evaluateMany(Collection $sujets, User $user): array
     {
-        $sujets->loadMissing('matiere.concours');
+        $sujets->loadMissing(['matiere.concours', 'company.preparationConcours']);
 
         $paid = PaidTargets::forUser($user);
         $concoursIds = $sujets->pluck('matiere.concours_id')->filter()->unique()->values();
@@ -110,6 +115,10 @@ class SujetAccess
             return $this->result(true, 'staff', $pricingMode, 0);
         }
 
+        if ($preparation = $sujet->company?->preparationConcours) {
+            return $this->decideForPreparation($sujet, $user, $preparation, $paidTargets);
+        }
+
         if ($concours === null || $pricingMode === PricingMode::Gratuit) {
             return $this->result(true, 'free', $pricingMode, 0);
         }
@@ -151,6 +160,33 @@ class SujetAccess
         $montantRequired = $pricingMode === PricingMode::ParSujet ? $sujet->montant : $concours->montant;
 
         return $this->result(false, 'locked', $pricingMode, $montantRequired);
+    }
+
+    /**
+     * @param  Closure(): PaidTargets  $paidTargets
+     * @return AccessResult
+     */
+    private function decideForPreparation(Sujet $sujet, User $user, Concours $preparation, Closure $paidTargets): array
+    {
+        $mode = $sujet->is_preparation ? PricingMode::ParConcours : PricingMode::ParSujet;
+
+        if ($user->free_access) {
+            return $this->result(true, 'free_account', $mode, 0);
+        }
+
+        if ($sujet->is_preparation) {
+            $hasPaid = $paidTargets()->concoursIds->contains($preparation->id);
+
+            return $this->result($hasPaid, $hasPaid ? 'paid_concours' : 'locked', $mode, $preparation->montant);
+        }
+
+        if ($sujet->montant === 0) {
+            return $this->result(true, 'free', $mode, 0);
+        }
+
+        $hasPaid = $paidTargets()->sujetIds->contains($sujet->id);
+
+        return $this->result($hasPaid, $hasPaid ? 'paid_sujet' : 'locked', $mode, $sujet->montant);
     }
 
     private function isBundledInFormation(Concours $concours): bool

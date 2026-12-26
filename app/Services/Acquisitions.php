@@ -125,7 +125,7 @@ class Acquisitions
         $companyIds = $inscriptions->pluck('company_id');
 
         $paiements = Paiement::query()
-            ->validated()
+            ->grantingAccess()
             ->where('user_id', $user->id)
             ->whereIn('company_id', $companyIds)
             ->get();

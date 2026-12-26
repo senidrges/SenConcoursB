@@ -8,6 +8,7 @@ use App\Enums\PaymentTargetType;
 use App\Enums\SessionStatus;
 use App\Enums\UserRole;
 use App\Exceptions\BusinessRuleException;
+use App\Http\Controllers\Api\PreparationController;
 use App\Models\CompanyMobileMoney;
 use App\Models\Concours;
 use App\Models\Formation;
@@ -15,6 +16,7 @@ use App\Models\Paiement;
 use App\Models\Sujet;
 use App\Models\User;
 use App\Services\Notifier;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -44,13 +46,13 @@ class ManualMobileMoney
         }
 
         $alreadyPaid = Paiement::query()
-            ->validated()
+            ->grantingAccess()
             ->where('user_id', $user->id)
             ->where('target_type', $targetType)
             ->where('target_id', $data['target_id'])
             ->exists();
 
-        if ($alreadyPaid) {
+        if ($alreadyPaid || $user->free_access) {
             throw new BusinessRuleException('Vous avez déjà accès à ce contenu.');
         }
 
@@ -182,6 +184,7 @@ class ManualMobileMoney
 
         $paiement->update([
             'session_status' => SessionStatus::Validated,
+            'access_until' => $this->accessUntil($paiement),
             'validated_by' => $admin->id,
             'validated_at' => now(),
         ]);
@@ -299,7 +302,36 @@ class ManualMobileMoney
             throw new BusinessRuleException('Le contenu à payer est introuvable.', 404);
         }
 
+        if ($target instanceof Concours && $target->isSessionClosed()) {
+            throw new BusinessRuleException('La session est terminée. La prochaine préparation n’est pas encore ouverte.');
+        }
+
+        if ($target instanceof Sujet && $target->is_preparation && $target->company->preparation_concours_id !== null) {
+            throw new BusinessRuleException('Ce sujet est inclus dans la préparation et ne se vend pas séparément.');
+        }
+
         return $target->montant;
+    }
+
+    /**
+     * La préparation est payée pour une session. Tant que sa date de fin n'est
+     * pas connue, l'accès reste ouvert ; {@see PreparationController::update()}
+     * la reporte sur les accès en cours. Les autres contenus sont sans limite.
+     */
+    private function accessUntil(Paiement $paiement): ?Carbon
+    {
+        if ($paiement->target_type !== PaymentTargetType::Concours
+            || $paiement->company->preparation_concours_id !== $paiement->target_id) {
+            return null;
+        }
+
+        $concours = $paiement->company->preparationConcours;
+
+        if ($concours->isSessionClosed()) {
+            throw new BusinessRuleException('La session est terminée : indiquez d’abord la date de fin de la nouvelle session.');
+        }
+
+        return $concours->session_ends_on?->endOfDay();
     }
 
     /**

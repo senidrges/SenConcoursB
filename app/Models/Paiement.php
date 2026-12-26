@@ -24,6 +24,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'montant_requis', 'montant_paye', 'numero_transaction', 'session_status', 'provider',
     'provider_reference', 'expires_at', 'auto_check_result', 'motif_rejet',
     'validated_by', 'validated_at', 'deleted_by_user', 'deleted_at',
+    'access_until',
 ])]
 class Paiement extends Model
 {
@@ -45,6 +46,7 @@ class Paiement extends Model
             'validated_at' => 'datetime',
             'deleted_by_user' => 'boolean',
             'deleted_at' => 'datetime',
+            'access_until' => 'datetime',
         ];
     }
 
@@ -89,6 +91,18 @@ class Paiement extends Model
     public function scopeValidated(Builder $query): void
     {
         $query->where('session_status', SessionStatus::Validated);
+    }
+
+    /**
+     * Paiements validés dont l'accès n'a pas expiré.
+     *
+     * @param  Builder<Paiement>  $query
+     */
+    public function scopeGrantingAccess(Builder $query): void
+    {
+        $query->validated()->where(fn (Builder $query) => $query
+            ->whereNull('access_until')
+            ->orWhere('access_until', '>', now()));
     }
 
     /**

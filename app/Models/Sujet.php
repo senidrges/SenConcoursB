@@ -16,6 +16,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 #[Fillable([
     'company_id', 'matiere_id', 'title', 'description', 'type', 'content', 'questions_reponses', 'qcm_questions',
     'file_path', 'file_type', 'file_name', 'montant', 'is_active', 'created_by',
+    'is_preparation',
 ])]
 class Sujet extends Model
 {
@@ -33,6 +34,7 @@ class Sujet extends Model
             'qcm_questions' => 'array',
             'montant' => 'integer',
             'is_active' => 'boolean',
+            'is_preparation' => 'boolean',
         ];
     }
 

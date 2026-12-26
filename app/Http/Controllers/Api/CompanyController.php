@@ -192,6 +192,7 @@ class CompanyController extends Controller
         Gate::authorize('delete', $company);
 
         DB::transaction(function () use ($company): void {
+            $company->update(['preparation_concours_id' => null]);
             Matiere::query()->where('company_id', $company->id)->delete();
             Concours::query()->where('company_id', $company->id)->delete();
             $company->delete();

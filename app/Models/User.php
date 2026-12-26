@@ -37,6 +37,7 @@ class User extends Authenticatable
             'role' => UserRole::class,
             'biometric_enabled' => 'boolean',
             'is_active' => 'boolean',
+            'free_access' => 'boolean',
         ];
     }
 

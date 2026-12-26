@@ -36,6 +36,7 @@ class PaiementResource extends JsonResource
             'motif_rejet' => $this->motif_rejet,
             'validated_by' => $this->validated_by,
             'validated_at' => $this->validated_at,
+            'access_until' => $this->access_until,
             'deleted_by_user' => $this->deleted_by_user,
             'deleted_at' => $this->deleted_at,
             'created_at' => $this->created_at,

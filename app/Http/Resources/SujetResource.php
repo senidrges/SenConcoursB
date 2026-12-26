@@ -34,6 +34,7 @@ class SujetResource extends JsonResource
             'file_name' => $this->file_name,
             'montant' => $this->montant,
             'is_active' => $this->is_active,
+            'is_preparation' => $this->is_preparation ?? true,
             'created_by' => $this->created_by,
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,

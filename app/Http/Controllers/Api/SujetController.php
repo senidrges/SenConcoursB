@@ -16,6 +16,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class SujetController extends CatalogueController
@@ -68,6 +69,7 @@ class SujetController extends CatalogueController
             'original_file_name' => ['nullable', 'string', 'max:255'],
             'montant' => ['sometimes', 'integer', 'min:0'],
             'is_active' => ['sometimes', 'boolean'],
+            'is_preparation' => ['sometimes', 'boolean'],
         ];
     }
 
@@ -75,6 +77,7 @@ class SujetController extends CatalogueController
     {
         $query
             ->when($request->query('matiere_id'), fn ($query, $id) => $query->where('matiere_id', $id))
+            ->when($request->has('is_preparation'), fn ($query) => $query->where('is_preparation', $request->boolean('is_preparation')))
             ->when($request->query('type'), fn ($query, $type) => $query->where('type', $type));
     }
 
@@ -85,6 +88,13 @@ class SujetController extends CatalogueController
 
     protected function prepare(array $data, Request $request, ?Model $item): array
     {
+        // Un sujet vendu à part sans prix serait gratuit pour tous.
+        $isPreparation = (bool) ($data['is_preparation'] ?? $item?->is_preparation ?? true);
+
+        if (! $isPreparation && (int) ($data['montant'] ?? $item?->montant ?? 0) < 1) {
+            throw ValidationException::withMessages(['montant' => 'Indiquez le prix de ce sujet vendu à part.']);
+        }
+
         if ($request->hasFile('file')) {
             $file = $request->file('file');
             $this->storage->deletePrivate($item?->file_path);
