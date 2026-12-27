@@ -62,13 +62,15 @@ class UserController extends Controller
 
     public function store(Request $request): JsonResponse
     {
+        $assignableRoles = $request->user()->isSuperAdmin() ? UserRole::staff() : UserRole::assignableByCompany();
+
         $data = $request->validate([
             'company_id' => ['required', 'uuid', 'exists:companies,id'],
             'full_name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255', 'unique:users,email'],
             'phone' => ['required', 'string', 'max:32'],
             'password' => ['required', 'string', PasswordRule::min(8)],
-            'role' => ['required', Rule::enum(UserRole::class)->only(UserRole::staff())],
+            'role' => ['required', Rule::enum(UserRole::class)->only($assignableRoles)],
             'avatar' => ['sometimes', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
         ]);
 
@@ -96,7 +98,12 @@ class UserController extends Controller
     {
         Gate::authorize('update', $user);
 
-        $assignableRoles = $request->user()->isSuperAdmin() ? UserRole::cases() : UserRole::staff();
+        // L'application renvoie toujours le rôle : celui du responsable passe s'il est inchangé.
+        $assignableRoles = match (true) {
+            $request->user()->isSuperAdmin() => UserRole::cases(),
+            $user->role === UserRole::SuperAdminEntreprise => [UserRole::SuperAdminEntreprise],
+            default => UserRole::assignableByCompany(),
+        };
 
         $data = $request->validate([
             'full_name' => ['sometimes', 'string', 'max:255'],

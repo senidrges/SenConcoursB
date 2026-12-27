@@ -182,6 +182,32 @@ class CatalogueTest extends TestCase
         ])->assertUnprocessable()->assertJsonValidationErrors('role');
     }
 
+    public function test_manager_cannot_grant_or_remove_the_company_owner_role(): void
+    {
+        $this->actingAs($this->manager)->postJson('/api/v1/users', [
+            'company_id' => $this->company->id,
+            'full_name' => 'Nouveau',
+            'email' => 'nouveau@example.com',
+            'phone' => '770000000',
+            'password' => 'motdepasse123',
+            'role' => 'super_admin_entreprise',
+        ])->assertUnprocessable()->assertJsonValidationErrors('role');
+
+        $owner = User::factory()->create(['company_id' => $this->company->id, 'role' => 'super_admin_entreprise']);
+        $staff = User::factory()->create(['company_id' => $this->company->id, 'role' => 'formateur']);
+
+        foreach (['super_admin', 'super_admin_entreprise'] as $role) {
+            $this->patchJson("/api/v1/users/{$staff->id}", ['role' => $role])
+                ->assertUnprocessable()->assertJsonValidationErrors('role');
+        }
+
+        $this->patchJson("/api/v1/users/{$staff->id}", ['role' => 'admin'])->assertOk();
+        $this->patchJson("/api/v1/users/{$owner->id}", ['role' => 'admin'])->assertUnprocessable();
+        $this->patchJson("/api/v1/users/{$owner->id}", ['role' => 'super_admin_entreprise', 'full_name' => 'Renommé'])
+            ->assertOk()
+            ->assertJsonPath('full_name', 'Renommé');
+    }
+
     public function test_super_admin_creates_a_company_and_its_administrator(): void
     {
         $superAdmin = User::factory()->superAdmin()->create();

@@ -38,4 +38,21 @@ return [
 
     'app_scheme' => env('MOBILE_APP_SCHEME', 'concours'),
 
+    /*
+    |--------------------------------------------------------------------------
+    | Version de l'application mobile
+    |--------------------------------------------------------------------------
+    |
+    | Les applications plus anciennes que `latest_version` proposent la mise à
+    | jour, sans l'imposer. Vide : aucune proposition. À renseigner une fois la
+    | version réellement disponible (OTA ou boutique).
+    |
+    */
+
+    'mobile_app' => [
+        'latest_version' => env('MOBILE_APP_LATEST_VERSION'),
+        'android_url' => env('MOBILE_APP_ANDROID_URL', 'https://play.google.com/store/apps/details?id=com.anonymous.concours'),
+        'ios_url' => env('MOBILE_APP_IOS_URL'),
+    ],
+
 ];

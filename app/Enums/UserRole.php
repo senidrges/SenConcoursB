@@ -23,6 +23,17 @@ enum UserRole: string
     }
 
     /**
+     * Rôles qu'un centre peut attribuer lui-même. Celui du responsable est
+     * posé à la création du centre et ne change que par le super admin.
+     *
+     * @return list<self>
+     */
+    public static function assignableByCompany(): array
+    {
+        return [self::Admin, self::Formateur, self::Collaborateur];
+    }
+
+    /**
      * Rôles qui administrent le contenu et les paiements d'une entreprise.
      *
      * @return list<self>

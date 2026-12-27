@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\AcquisitionController;
 use App\Http\Controllers\Api\AnnouncementController;
+use App\Http\Controllers\Api\AppVersionController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\CommentController;
 use App\Http\Controllers\Api\CompanyController;
@@ -40,6 +41,7 @@ Route::prefix('v1')->group(function (): void {
         Route::post('password-otp/verify', [AuthController::class, 'verifyPasswordOtp']);
     });
 
+    Route::get('app-version', AppVersionController::class);
     Route::get('security/gestures', [SecuritySettingController::class, 'show']);
 
     // Routes publiques sensibles : limite par adresse IP seule.
