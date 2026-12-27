@@ -43,9 +43,11 @@ class AppServiceProvider extends ServiceProvider
             ->line('Si vous n’êtes pas à l’origine de cette demande, ignorez cet email.')
             ->salutation('L’équipe '.config('app.name')));
 
-        RateLimiter::for('auth', fn (Request $request): Limit => Limit::perMinute(10)->by(
-            Str::lower($request->string('email')).'|'.$request->ip()
-        ));
+        foreach (['auth', 'password-otp'] as $name) {
+            RateLimiter::for($name, fn (Request $request): Limit => Limit::perMinute(10)->by(
+                Str::lower($request->string('email')).'|'.$request->ip()
+            ));
+        }
 
         RateLimiter::for('sensitive', fn (Request $request): Limit => Limit::perMinute(5)->by($request->ip()));
 

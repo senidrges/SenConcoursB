@@ -70,6 +70,29 @@ class PaymentFlowTest extends TestCase
         ]);
     }
 
+    public function test_manual_payment_is_refused_when_disabled_for_the_company(): void
+    {
+        $open = $this->initiate();
+
+        foreach ([[], ['sebpay']] as $providers) {
+            $this->company->update(['enabled_payment_providers' => $providers]);
+
+            $this->actingAs($this->candidat)->postJson('/api/v1/paiements/sessions', [
+                'company_id' => $this->company->id,
+                'target_type' => 'concours',
+                'target_id' => $this->concours->id,
+                'network' => 'Wave',
+                'phone_number' => '770000000',
+            ])->assertUnprocessable()->assertJsonPath('message', 'Le paiement manuel n’est pas activé pour ce centre.');
+        }
+
+        $this->assertSame(1, Paiement::count());
+
+        // Un candidat qui a déjà envoyé l'argent peut encore remettre sa preuve.
+        $this->submitProof($open)->assertOk();
+        $this->assertSame(SessionStatus::PendingVerification, $open->refresh()->session_status);
+    }
+
     public function test_session_amount_is_computed_by_the_server(): void
     {
         $response = $this->actingAs($this->candidat)->postJson('/api/v1/paiements/sessions', [

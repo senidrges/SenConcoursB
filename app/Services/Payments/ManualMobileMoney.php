@@ -4,11 +4,13 @@ namespace App\Services\Payments;
 
 use App\Enums\NotificationType;
 use App\Enums\PaymentNetwork;
+use App\Enums\PaymentProvider;
 use App\Enums\PaymentTargetType;
 use App\Enums\SessionStatus;
 use App\Enums\UserRole;
 use App\Exceptions\BusinessRuleException;
 use App\Http\Controllers\Api\PreparationController;
+use App\Models\Company;
 use App\Models\CompanyMobileMoney;
 use App\Models\Concours;
 use App\Models\Formation;
@@ -38,6 +40,10 @@ class ManualMobileMoney
      */
     public function initiate(User $user, array $data): array
     {
+        if (! Company::findOrFail($data['company_id'])->acceptsPaymentProvider(PaymentProvider::ManualMomo)) {
+            throw new BusinessRuleException('Le paiement manuel n’est pas activé pour ce centre.');
+        }
+
         $targetType = PaymentTargetType::from($data['target_type']);
         $montantRequis = $this->requiredAmount($targetType, $data['target_id'], $data['company_id']);
 

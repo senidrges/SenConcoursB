@@ -83,8 +83,13 @@ class MobileAppFeaturesTest extends TestCase
         $this->actingAs($superAdmin)->getJson('/api/v1/companies?validation_status=pending')
             ->assertJsonCount(1)->assertJsonPath('0.id', $pending->id);
 
+        $this->actingAs($superAdmin)->patchJson("/api/v1/companies/{$pending->id}", ['enabled_payment_providers' => []])
+            ->assertOk()->assertJsonPath('enabled_payment_providers', []);
+        $this->actingAs($superAdmin)->patchJson("/api/v1/companies/{$pending->id}", ['enabled_payment_providers' => ['manual_momo']])
+            ->assertOk()->assertJsonPath('enabled_payment_providers', ['manual_momo']);
+
         $this->actingAs($superAdmin)->patchJson("/api/v1/companies/{$pending->id}", ['enabled_payment_providers' => ['manual_momo', 'sebpay']])
-            ->assertOk()->assertJsonPath('enabled_payment_providers', ['manual_momo', 'sebpay']);
+            ->assertUnprocessable()->assertJsonPath('message', 'Ce mode de paiement n’est pas encore disponible.');
 
         $this->actingAs($superAdmin)->patchJson("/api/v1/companies/{$pending->id}", ['enabled_payment_providers' => ['inconnu']])
             ->assertUnprocessable();

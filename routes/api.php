@@ -32,6 +32,12 @@ Route::prefix('v1')->group(function (): void {
         Route::post('reset-password', [AuthController::class, 'resetPassword']);
     });
 
+    // Compteur à part : les essais de code ne doivent pas bloquer la connexion qui suit.
+    Route::middleware('throttle:password-otp')->prefix('auth')->group(function (): void {
+        Route::post('password-otp', [AuthController::class, 'sendPasswordOtp']);
+        Route::post('password-otp/verify', [AuthController::class, 'verifyPasswordOtp']);
+    });
+
     Route::get('security/gestures', [SecuritySettingController::class, 'show']);
 
     // Routes publiques sensibles : limite par adresse IP seule.

@@ -12,4 +12,14 @@ enum PaymentProvider: string
     case Cinetpay = 'cinetpay';
     case Fedapay = 'fedapay';
     case Kkiapay = 'kkiapay';
+
+    /**
+     * Modes réellement utilisables, donc activables par le super admin.
+     *
+     * @return list<self>
+     */
+    public static function available(): array
+    {
+        return [self::ManualMomo];
+    }
 }

@@ -173,8 +173,10 @@ class CompanyController extends Controller
             'latitude' => ['sometimes', 'nullable', 'numeric', 'between:-90,90'],
             'longitude' => ['sometimes', 'nullable', 'numeric', 'between:-180,180'],
             'enabled_payment_providers' => ['sometimes', 'array'],
-            'enabled_payment_providers.*' => [Rule::enum(PaymentProvider::class)],
+            'enabled_payment_providers.*' => [Rule::enum(PaymentProvider::class)->only(PaymentProvider::available())],
             'logo' => ['sometimes', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
+        ], [
+            'enabled_payment_providers.*' => 'Ce mode de paiement n’est pas encore disponible.',
         ]);
 
         if ($request->hasFile('logo')) {

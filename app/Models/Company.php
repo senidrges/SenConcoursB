@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\CompanyValidationStatus;
+use App\Enums\PaymentProvider;
 use Database\Factories\CompanyFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
@@ -54,6 +55,14 @@ class Company extends Model
     public function scopeOpenToCandidates(Builder $query): void
     {
         $query->where('is_active', true)->where('validation_status', CompanyValidationStatus::Validated);
+    }
+
+    /**
+     * Mode activé par le super admin. Sans réglage, seul le paiement manuel l'est.
+     */
+    public function acceptsPaymentProvider(PaymentProvider $provider): bool
+    {
+        return in_array($provider->value, $this->enabled_payment_providers ?? [PaymentProvider::ManualMomo->value], true);
     }
 
     /**

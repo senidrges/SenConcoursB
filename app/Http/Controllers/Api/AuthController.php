@@ -9,6 +9,7 @@ use App\Http\Resources\UserResource;
 use App\Models\Company;
 use App\Models\User;
 use App\Services\MediaStorage;
+use App\Services\PasswordResetOtp;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -124,6 +125,32 @@ class AuthController extends Controller
         return response()->json(null, 204);
     }
 
+    /**
+     * « Mot de passe oublié » : envoie (ou renvoie) un code par email.
+     */
+    public function sendPasswordOtp(Request $request, PasswordResetOtp $otp): JsonResponse
+    {
+        $data = $request->validate(['email' => ['required', 'email']]);
+
+        return response()->json($otp->send(mb_strtolower($data['email'])));
+    }
+
+    /**
+     * Vérifie le code reçu et renvoie le jeton à transmettre à `reset-password`.
+     */
+    public function verifyPasswordOtp(Request $request, PasswordResetOtp $otp): JsonResponse
+    {
+        $data = $request->validate([
+            'email' => ['required', 'email'],
+            'code' => ['required', 'string', 'digits:6'],
+        ]);
+
+        return response()->json(['token' => $otp->verify(mb_strtolower($data['email']), $data['code'])]);
+    }
+
+    /**
+     * Envoi d'un lien : conservé pour les versions de l'application sans code.
+     */
     public function forgotPassword(Request $request): JsonResponse
     {
         $data = $request->validate(['email' => ['required', 'email']]);
@@ -154,7 +181,7 @@ class AuthController extends Controller
         );
 
         if ($status !== Password::PASSWORD_RESET) {
-            throw new BusinessRuleException('Lien invalide ou expiré. Demandez un nouveau lien de réinitialisation.');
+            throw new BusinessRuleException('Votre demande a expiré. Recommencez depuis « Mot de passe oublié ».');
         }
 
         return response()->json(null, 204);
