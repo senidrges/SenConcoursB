@@ -7,18 +7,12 @@ use App\Enums\PaymentNetwork;
 use App\Enums\PaymentProvider;
 use App\Enums\PaymentTargetType;
 use App\Enums\SessionStatus;
-use App\Enums\UserRole;
 use App\Exceptions\BusinessRuleException;
-use App\Http\Controllers\Api\PreparationController;
 use App\Models\Company;
 use App\Models\CompanyMobileMoney;
-use App\Models\Concours;
-use App\Models\Formation;
 use App\Models\Paiement;
-use App\Models\Sujet;
 use App\Models\User;
 use App\Services\Notifier;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -32,7 +26,7 @@ class ManualMobileMoney
 {
     public const PROVIDER = 'manual_momo';
 
-    public function __construct(private Notifier $notifier) {}
+    public function __construct(private Notifier $notifier, private PaymentRules $rules) {}
 
     /**
      * @param  array{company_id: string, target_type: string, target_id: string, network: string, phone_number: string}  $data
@@ -45,31 +39,10 @@ class ManualMobileMoney
         }
 
         $targetType = PaymentTargetType::from($data['target_type']);
-        $montantRequis = $this->requiredAmount($targetType, $data['target_id'], $data['company_id']);
-
-        if ($montantRequis <= 0) {
-            throw new BusinessRuleException('Ce contenu est gratuit, aucun paiement n’est nécessaire.');
-        }
-
-        $alreadyPaid = Paiement::query()
-            ->grantingAccess()
-            ->where('user_id', $user->id)
-            ->where('target_type', $targetType)
-            ->where('target_id', $data['target_id'])
-            ->exists();
-
-        if ($alreadyPaid || $user->free_access) {
-            throw new BusinessRuleException('Vous avez déjà accès à ce contenu.');
-        }
+        $montantRequis = $this->rules->amountDue($user, $targetType, $data);
 
         $paiement = DB::transaction(function () use ($user, $data, $targetType, $montantRequis): Paiement {
-            Paiement::query()
-                ->where('user_id', $user->id)
-                ->where('target_type', $targetType)
-                ->where('target_id', $data['target_id'])
-                ->whereIn('session_status', SessionStatus::open())
-                ->get()
-                ->each(fn (Paiement $open) => $open->update(['session_status' => SessionStatus::Cancelled]));
+            $this->rules->cancelOpenSessions($user, $targetType, $data['target_id']);
 
             return Paiement::create([
                 'user_id' => $user->id,
@@ -106,11 +79,15 @@ class ManualMobileMoney
 
     public function submitProof(Paiement $paiement, string $transactionId, string $phoneNumber, int $montantPaye): Paiement
     {
+        if ($paiement->provider !== self::PROVIDER) {
+            throw new BusinessRuleException('Ce paiement est confirmé automatiquement, aucune preuve n’est à fournir.');
+        }
+
         $transactionId = trim($transactionId);
         $paiement->refresh();
 
         if (in_array($paiement->session_status, SessionStatus::open(), true) && $paiement->expires_at?->isPast()) {
-            $this->markExpired($paiement);
+            $this->rules->markExpired($paiement);
 
             throw new BusinessRuleException('La session de paiement a expiré. Veuillez recommencer.');
         }
@@ -168,13 +145,7 @@ class ManualMobileMoney
         });
 
         if ($paiement->session_status === SessionStatus::PendingVerification) {
-            $this->notifier->send(
-                $this->managerIds($paiement->company_id),
-                NotificationType::PaymentSubmitted,
-                'Nouveau paiement à vérifier',
-                sprintf('%s FCFA reçus pour « %s ».', number_format($paiement->montant_paye, 0, ',', ' '), $paiement->targetName()),
-                ['paiementId' => $paiement->id],
-            );
+            $this->rules->notifyToReview($paiement);
         }
 
         return $paiement;
@@ -190,24 +161,22 @@ class ManualMobileMoney
 
         $paiement->update([
             'session_status' => SessionStatus::Validated,
-            'access_until' => $this->accessUntil($paiement),
+            'access_until' => $this->rules->accessUntil($paiement),
             'validated_by' => $admin->id,
             'validated_at' => now(),
         ]);
 
-        $this->notifier->send(
-            [$paiement->user_id],
-            NotificationType::PaymentValidated,
-            'Paiement validé',
-            sprintf('Votre accès à « %s » est débloqué.', $paiement->targetName()),
-            ['paiementId' => $paiement->id],
-        );
+        $this->rules->notifyValidated($paiement);
 
         return $paiement;
     }
 
     public function reject(Paiement $paiement, User $admin, string $motif): Paiement
     {
+        if ($paiement->provider !== self::PROVIDER && $paiement->session_status !== SessionStatus::PendingVerification) {
+            throw new BusinessRuleException('Ce paiement est géré automatiquement et ne peut pas être rejeté.');
+        }
+
         if (! in_array($paiement->session_status, SessionStatus::rejectable(), true)) {
             throw new BusinessRuleException('Paiement introuvable ou déjà traité.');
         }
@@ -257,7 +226,8 @@ class ManualMobileMoney
     }
 
     /**
-     * Fait expirer les sessions ouvertes dont le délai est dépassé.
+     * Fait expirer les sessions ouvertes dont le délai est dépassé. Celles qui
+     * existent chez un prestataire sont suivies par {@see SebpayCheckout}.
      */
     public function expireStaleSessions(): int
     {
@@ -266,89 +236,12 @@ class ManualMobileMoney
         Paiement::query()
             ->whereIn('session_status', SessionStatus::open())
             ->where('expires_at', '<', now())
+            ->whereNull('provider_reference')
             ->each(function (Paiement $paiement) use (&$expired): void {
-                $this->markExpired($paiement);
+                $this->rules->markExpired($paiement);
                 $expired++;
             });
 
         return $expired;
-    }
-
-    private function markExpired(Paiement $paiement): void
-    {
-        $paiement->update([
-            'session_status' => SessionStatus::Expired,
-            'auto_check_result' => [...($paiement->auto_check_result ?? []), 'expired_at' => now()->toIso8601String()],
-        ]);
-
-        $this->notifier->send(
-            [$paiement->user_id],
-            NotificationType::PaymentExpired,
-            'Session de paiement expirée',
-            sprintf('Votre session de paiement pour « %s » a expiré.', $paiement->targetName()),
-            ['paiementId' => $paiement->id],
-        );
-    }
-
-    private function requiredAmount(PaymentTargetType $targetType, string $targetId, string $companyId): int
-    {
-        $model = match ($targetType) {
-            PaymentTargetType::Concours => Concours::class,
-            PaymentTargetType::Formation => Formation::class,
-            PaymentTargetType::Sujet => Sujet::class,
-        };
-
-        $target = $model::query()
-            ->whereKey($targetId)
-            ->where('company_id', $companyId)
-            ->where('is_active', true)
-            ->first();
-
-        if ($target === null) {
-            throw new BusinessRuleException('Le contenu à payer est introuvable.', 404);
-        }
-
-        if ($target instanceof Concours && $target->isSessionClosed()) {
-            throw new BusinessRuleException('La session est terminée. La prochaine préparation n’est pas encore ouverte.');
-        }
-
-        if ($target instanceof Sujet && $target->is_preparation && $target->company->preparation_concours_id !== null) {
-            throw new BusinessRuleException('Ce sujet est inclus dans la préparation et ne se vend pas séparément.');
-        }
-
-        return $target->montant;
-    }
-
-    /**
-     * La préparation est payée pour une session. Tant que sa date de fin n'est
-     * pas connue, l'accès reste ouvert ; {@see PreparationController::update()}
-     * la reporte sur les accès en cours. Les autres contenus sont sans limite.
-     */
-    private function accessUntil(Paiement $paiement): ?Carbon
-    {
-        if ($paiement->target_type !== PaymentTargetType::Concours
-            || $paiement->company->preparation_concours_id !== $paiement->target_id) {
-            return null;
-        }
-
-        $concours = $paiement->company->preparationConcours;
-
-        if ($concours->isSessionClosed()) {
-            throw new BusinessRuleException('La session est terminée : indiquez d’abord la date de fin de la nouvelle session.');
-        }
-
-        return $concours->session_ends_on?->endOfDay();
-    }
-
-    /**
-     * @return Collection<int, string>
-     */
-    private function managerIds(string $companyId): Collection
-    {
-        return User::query()
-            ->where('company_id', $companyId)
-            ->whereIn('role', UserRole::managers())
-            ->where('is_active', true)
-            ->pluck('id');
     }
 }

@@ -45,4 +45,14 @@ return [
         'access_token' => env('EXPO_ACCESS_TOKEN'),
     ],
 
+    // Les clés sont propres à chaque centre et saisies par le super admin.
+    'sebpay' => [
+        'enabled' => (bool) env('SEBPAY_ENABLED', false),
+        'live_url' => env('SEBPAY_LIVE_URL', 'https://newapi.sebpay.bj/api/v1'),
+        // La documentation indique api.sandbox.sebpay.bj, qui n'existe pas (27/12/2026).
+        'sandbox_url' => env('SEBPAY_SANDBOX_URL', 'https://api.sandbox.sebpay.africa/api/v1'),
+        // Avec des clés de test, un faux paiement ouvre un vrai accès.
+        'allow_sandbox' => (bool) env('SEBPAY_ALLOW_SANDBOX', env('APP_ENV') !== 'production'),
+    ],
+
 ];

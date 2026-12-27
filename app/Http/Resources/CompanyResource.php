@@ -36,7 +36,8 @@ class CompanyResource extends JsonResource
             'created_via' => $this->created_via ?? 'admin',
             'validated_at' => $this->validated_at,
             'validated_by' => $this->validated_by,
-            'enabled_payment_providers' => $this->enabled_payment_providers ?? [PaymentProvider::ManualMomo],
+            'enabled_payment_providers' => $this->activePaymentProviders(),
+            'available_payment_providers' => PaymentProvider::available(),
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
         ];

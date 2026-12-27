@@ -8,3 +8,8 @@ Route::get('/', function () {
 });
 
 Route::get('/reset-password/{token}', [AuthController::class, 'redirectToApp'])->name('password.reset');
+
+// SebPay ne redirige que vers une adresse http(s) : cette page rouvre l'application.
+Route::view('/paiement/retour', 'payment-return', [
+    'appUrl' => config('concours.app_scheme').'://paiement-termine',
+])->name('payments.return');

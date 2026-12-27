@@ -3,7 +3,7 @@
 namespace App\Enums;
 
 /**
- * Modes de paiement activables par centre. Seul `manual_momo` est implémenté.
+ * Modes de paiement. Seuls ceux de {@see self::available()} sont activables.
  */
 enum PaymentProvider: string
 {
@@ -20,6 +20,8 @@ enum PaymentProvider: string
      */
     public static function available(): array
     {
-        return [self::ManualMomo];
+        return config('services.sebpay.enabled')
+            ? [self::ManualMomo, self::Sebpay]
+            : [self::ManualMomo];
     }
 }

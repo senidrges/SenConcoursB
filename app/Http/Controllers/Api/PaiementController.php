@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Enums\PaymentNetwork;
+use App\Enums\PaymentProvider;
 use App\Enums\PaymentStatus;
 use App\Enums\PaymentTargetType;
 use App\Http\Controllers\Controller;
@@ -10,6 +11,7 @@ use App\Http\Resources\PaiementResource;
 use App\Models\Company;
 use App\Models\Paiement;
 use App\Services\Payments\ManualMobileMoney;
+use App\Services\Payments\SebpayCheckout;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -19,7 +21,7 @@ use Illuminate\Validation\Rule;
 
 class PaiementController extends Controller
 {
-    public function __construct(private ManualMobileMoney $payments) {}
+    public function __construct(private ManualMobileMoney $payments, private SebpayCheckout $sebpay) {}
 
     /**
      * Paiements d'une entreprise (administrateurs) ou de toute la plateforme
@@ -120,11 +122,25 @@ class PaiementController extends Controller
             'company_id' => ['required', 'uuid'],
             'target_type' => ['required', Rule::enum(PaymentTargetType::class)],
             'target_id' => ['required', 'uuid'],
-            'network' => ['required', Rule::enum(PaymentNetwork::class)],
-            'phone_number' => ['required', 'string', 'max:32'],
+            'provider' => ['sometimes', Rule::enum(PaymentProvider::class)->only([PaymentProvider::ManualMomo, PaymentProvider::Sebpay])],
+            'network' => ['required_unless:provider,sebpay', Rule::enum(PaymentNetwork::class)],
+            'phone_number' => ['required_unless:provider,sebpay', 'string', 'max:32'],
         ]);
 
         Gate::authorize('viewContent', Company::findOrFail($data['company_id']));
+
+        if (($data['provider'] ?? null) === PaymentProvider::Sebpay->value) {
+            $paiement = $this->sebpay->initiate($request->user(), $data);
+
+            return response()->json([
+                'paiement' => PaiementResource::make($paiement),
+                'instructions' => [
+                    'mode' => 'redirect',
+                    'message' => 'Vous allez payer sur la page sécurisée de SebPay. Votre accès s’ouvre dès que le paiement est confirmé.',
+                    'paymentUrl' => $paiement->checkout_url,
+                ],
+            ], 201);
+        }
 
         $session = $this->payments->initiate($request->user(), $data);
 
@@ -165,7 +181,19 @@ class PaiementController extends Controller
     {
         Gate::authorize('act', $paiement);
 
-        return PaiementResource::make($this->payments->cancel($paiement));
+        return PaiementResource::make($this->isSebpay($paiement)
+            ? $this->sebpay->cancel($paiement)
+            : $this->payments->cancel($paiement));
+    }
+
+    /**
+     * Relit l'état d'un paiement automatique auprès du prestataire.
+     */
+    public function sync(Paiement $paiement): PaiementResource
+    {
+        Gate::authorize('view', $paiement);
+
+        return PaiementResource::make($this->isSebpay($paiement) ? $this->sebpay->sync($paiement) : $paiement);
     }
 
     public function hide(Paiement $paiement): JsonResponse
@@ -218,5 +246,10 @@ class PaiementController extends Controller
         $paiement = new Paiement(['target_type' => $data['target_type'], 'target_id' => $data['target_id']]);
 
         return ['name' => $paiement->targetName()];
+    }
+
+    private function isSebpay(Paiement $paiement): bool
+    {
+        return $paiement->provider === PaymentProvider::Sebpay->value;
     }
 }

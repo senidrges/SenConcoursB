@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 #[Fillable([
     'name', 'email', 'logo_path', 'responsible_name', 'responsible_phone',
@@ -58,11 +59,30 @@ class Company extends Model
     }
 
     /**
-     * Mode activé par le super admin. Sans réglage, seul le paiement manuel l'est.
+     * Modes activés par le super admin et réellement disponibles. Sans réglage,
+     * seul le paiement manuel est activé.
+     *
+     * @return list<string>
      */
+    public function activePaymentProviders(): array
+    {
+        return array_values(array_intersect(
+            $this->enabled_payment_providers ?? [PaymentProvider::ManualMomo->value],
+            array_column(PaymentProvider::available(), 'value'),
+        ));
+    }
+
     public function acceptsPaymentProvider(PaymentProvider $provider): bool
     {
-        return in_array($provider->value, $this->enabled_payment_providers ?? [PaymentProvider::ManualMomo->value], true);
+        return in_array($provider->value, $this->activePaymentProviders(), true);
+    }
+
+    /**
+     * @return HasOne<CompanyPaymentCredential, $this>
+     */
+    public function sebpayCredentials(): HasOne
+    {
+        return $this->hasOne(CompanyPaymentCredential::class)->where('provider', PaymentProvider::Sebpay);
     }
 
     /**

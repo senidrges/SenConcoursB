@@ -24,7 +24,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'montant_requis', 'montant_paye', 'numero_transaction', 'session_status', 'provider',
     'provider_reference', 'expires_at', 'auto_check_result', 'motif_rejet',
     'validated_by', 'validated_at', 'deleted_by_user', 'deleted_at',
-    'access_until',
+    'access_until', 'checkout_url',
 ])]
 class Paiement extends Model
 {

@@ -17,6 +17,8 @@ use App\Http\Controllers\Api\OcrController;
 use App\Http\Controllers\Api\PaiementController;
 use App\Http\Controllers\Api\PreparationController;
 use App\Http\Controllers\Api\PushTokenController;
+use App\Http\Controllers\Api\SebpayCredentialController;
+use App\Http\Controllers\Api\SebpayWebhookController;
 use App\Http\Controllers\Api\SecuritySettingController;
 use App\Http\Controllers\Api\StatsController;
 use App\Http\Controllers\Api\SujetController;
@@ -51,6 +53,9 @@ Route::prefix('v1')->group(function (): void {
         ->middleware('signed')
         ->name('sujets.file');
 
+    // Authentifiée par la signature SebPay.
+    Route::post('webhooks/sebpay/{company}', SebpayWebhookController::class)->name('webhooks.sebpay');
+
     Route::middleware('auth:sanctum')->group(function (): void {
         Route::prefix('auth')->group(function (): void {
             Route::get('me', [AuthController::class, 'me']);
@@ -64,6 +69,9 @@ Route::prefix('v1')->group(function (): void {
         Route::post('companies/toggle-active', [CompanyController::class, 'toggleActive']);
         Route::post('companies/{company}/validate', [CompanyController::class, 'validateCompany']);
         Route::post('companies/{company}/reject', [CompanyController::class, 'rejectCompany']);
+        Route::get('companies/{company}/sebpay', [SebpayCredentialController::class, 'show']);
+        Route::put('companies/{company}/sebpay', [SebpayCredentialController::class, 'update']);
+        Route::delete('companies/{company}/sebpay', [SebpayCredentialController::class, 'destroy']);
         Route::apiResource('companies', CompanyController::class);
 
         Route::post('users/toggle-active', [UserController::class, 'toggleActive']);
@@ -110,6 +118,7 @@ Route::prefix('v1')->group(function (): void {
             Route::post('sessions', 'initiate');
             Route::post('{paiement}/proof', 'submitProof');
             Route::post('{paiement}/cancel', 'cancel');
+            Route::post('{paiement}/sync', 'sync');
             Route::delete('{paiement}/mine', 'hide');
             Route::post('{paiement}/validate', 'validatePayment');
             Route::post('{paiement}/reject', 'reject');

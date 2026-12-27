@@ -6,6 +6,7 @@ use App\Enums\CompanyValidationStatus;
 use App\Enums\NotificationType;
 use App\Enums\PaymentProvider;
 use App\Enums\UserRole;
+use App\Exceptions\BusinessRuleException;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\CompanyResource;
 use App\Models\Company;
@@ -178,6 +179,11 @@ class CompanyController extends Controller
         ], [
             'enabled_payment_providers.*' => 'Ce mode de paiement n’est pas encore disponible.',
         ]);
+
+        if (in_array(PaymentProvider::Sebpay->value, $data['enabled_payment_providers'] ?? [], true)
+            && ! $company->sebpayCredentials()->exists()) {
+            throw new BusinessRuleException('Enregistrez d’abord les clés SebPay de ce centre.');
+        }
 
         if ($request->hasFile('logo')) {
             $data['logo_path'] = $this->storage->replacePublic($company->logo_path, $request->file('logo'), 'company-logos');

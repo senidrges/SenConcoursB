@@ -31,6 +31,7 @@ class PaiementResource extends JsonResource
             'session_status' => $this->session_status,
             'provider' => $this->provider,
             'provider_reference' => $this->provider_reference,
+            'checkout_url' => $this->checkout_url,
             'expires_at' => $this->expires_at,
             'auto_check_result' => $this->auto_check_result,
             'motif_rejet' => $this->motif_rejet,
